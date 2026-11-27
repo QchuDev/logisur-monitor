@@ -14,16 +14,97 @@ def status_counts(shipments: list[dict]) -> dict[str, int]:
 
 
 def shipment_rows(shipments: list[dict]) -> list[dict]:
+    """The table of shipments. Works on plain or on enriched shipments (see `enrich`)."""
     return [
         {
             "Delivery note": s["note_number"],
             "Tracking ID": s["tracking_id"],
             "Status": s["status"],
             "Estimated delivery": s["estimated_delivery"],
+            "Recipient": s.get("recipient"),
+            "City": s.get("city"),
+            "Province": s.get("province"),
+            "Zip code": s.get("zip_code"),
+            "Service": s.get("service"),
+            "Packages": s.get("packages"),
+            "Weight (kg)": s.get("weight_kg"),
+            "Declared value": s.get("declared_value"),
             "Checked at": s["checked_at"],
         }
         for s in shipments
     ]
+
+
+def enrich(shipments: list[dict], request_events: list[dict]) -> list[dict]:
+    """Adds to each shipment the fields of the request that created it.
+
+    `request_events` are SENT / ALREADY_EXISTED events, newest first: the newest
+    request of a tracking_id wins. A shipment without one keeps those fields empty.
+    """
+    requests: dict[str, dict] = {}
+    for event in request_events:
+        request = event["detail"].get("request")
+        if request and event["tracking_id"] not in requests:
+            requests[event["tracking_id"]] = request
+    enriched = []
+    for shipment in shipments:
+        request = requests.get(shipment["tracking_id"]) or {}
+        recipient = request.get("recipient") or {}
+        enriched.append({
+            **shipment,
+            "recipient": recipient.get("name"),
+            "city": recipient.get("city"),
+            "province": recipient.get("province"),
+            "zip_code": recipient.get("zip_code"),
+            "service": request.get("service"),
+            "packages": request.get("packages"),
+            "weight_kg": request.get("weight_kg"),
+            "declared_value": request.get("declared_value"),
+        })
+    return enriched
+
+
+def options(rows: list[dict], field: str) -> list:
+    """The distinct values of a field, to offer as choices."""
+    return sorted({row[field] for row in rows if row.get(field) is not None})
+
+
+def apply_filters(
+    rows: list[dict],
+    *,
+    contains: dict[str, str] | None = None,
+    one_of: dict[str, list] | None = None,
+    between: dict[str, tuple[float, float]] | None = None,
+    delivery: tuple[date, date] | None = None,
+) -> list[dict]:
+    """Keeps the rows that match every filter that is set; empty filters are ignored.
+
+    A row that lacks the value of an active filter does not match it.
+    """
+
+    def keep(row: dict) -> bool:
+        for field, needle in (contains or {}).items():
+            if needle and needle.strip().lower() not in str(row.get(field) or "").lower():
+                return False
+        for field, allowed in (one_of or {}).items():
+            if allowed and row.get(field) not in allowed:
+                return False
+        for field, (low, high) in (between or {}).items():
+            value = row.get(field)
+            if value is None or not low <= value <= high:
+                return False
+        if delivery:
+            eta = row.get("estimated_delivery")
+            if not eta or not delivery[0].isoformat() <= eta <= delivery[1].isoformat():
+                return False
+        return True
+
+    return [row for row in rows if keep(row)]
+
+
+def status_chart(counts: dict[str, int]) -> list[dict]:
+    """Rows for the bar chart, in the order of the statuses."""
+    return [{"Status": status, "Shipments": counts.get(status, 0)} for status in STATUSES]
 
 
 def problem_reason(event: dict) -> str:

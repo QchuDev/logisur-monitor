@@ -12,8 +12,10 @@ from monitor import summary
 from monitor.client import BackendClient, BackendError
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
+SECTIONS = ["Shipments", "Problems", "Load", "Batches"]
+EVENT_LIMIT = 500  # the most the backend returns in one call
 COUNT_LABELS = {
-    "submit": "Delivery notes received",
+    "received": "Delivery notes received",
     "ignored": "Other carrier",
     "invalid": "Invalid",
     "duplicates": "Repeated",
@@ -39,8 +41,7 @@ def call(function, *args, **kwargs):
 def show_result(result: dict) -> None:
     """What a submission did, and the problems it found."""
     keys = [k for k in COUNT_LABELS if k in result]
-    cols = st.columns(len(keys))
-    for col, key in zip(cols, keys, strict=True):
+    for col, key in zip(st.columns(len(keys)), keys, strict=True):
         col.metric(COUNT_LABELS[key], result[key])
     report = call(client.batch, result["batch_id"])
     problems = [e for e in report["events"] if e["type"] in summary.PROBLEM_TYPES]
@@ -52,43 +53,100 @@ def show_result(result: dict) -> None:
     st.caption(f"Batch {result['batch_id']}")
 
 
-st.title("LogiSur · Expreso Andino")
-if not client.is_up():
-    st.error(
-        f"Cannot reach the backend at {BACKEND_URL}. "
-        "Start it with `uv run uvicorn app.main:app` in the logisur-bridge repository."
-    )
-    st.stop()
+def range_filter(label: str, field: str, rows: list[dict], key: str):
+    """A slider over the values of a field. None if nothing is narrowed."""
+    values = [r[field] for r in rows if r.get(field) is not None]
+    if len(set(values)) < 2:
+        return None
+    low, high = min(values), max(values)
+    chosen = st.slider(label, low, high, (low, high), key=key)
+    return chosen if chosen != (low, high) else None
 
-# vvvvvvvvv TABS vvvvvvvvvv
-tab_shipments, tab_problems, tab_load, tab_batches = st.tabs(
-    ["Shipments", "Problems", "Load", "Batches"]
-)
-# --- Shipments --------------------------------------------------------------------
-with tab_shipments:
+
+def delivery_filter(rows: list[dict]):
+    """A date range over the estimated deliveries. None if nothing is narrowed."""
+    days = sorted({date.fromisoformat(r["estimated_delivery"]) for r in rows if r["estimated_delivery"]})
+    if len(days) < 2:
+        return None
+    chosen = st.date_input(
+        "Estimated delivery", value=(days[0], days[-1]), min_value=days[0],
+        max_value=days[-1], key="f_delivery",
+    )
+    if len(chosen) == 2 and chosen != (days[0], days[-1]):
+        return chosen
+    return None
+
+
+def shipments_section() -> None:
+    st.header("Shipments")
     if st.button("Refresh statuses", type="primary"):
         with st.spinner("Asking Expreso where each shipment is..."):
             refreshed = call(client.refresh)
         st.success(f"Checked {refreshed['checked']} shipments ({refreshed['failed']} failed).")
 
-    shipments = call(client.shipments)
-    counts = summary.status_counts(shipments)
-    for col, (status, count) in zip(st.columns(len(counts)), counts.items(), strict=True):
-        col.metric(status.replace("_", " ").title(), count)
+    requests = call(client.events, type="SENT", limit=EVENT_LIMIT) + call(
+        client.events, type="ALREADY_EXISTED", limit=EVENT_LIMIT
+    )
+    requests.sort(key=lambda e: e["id"], reverse=True)
+    rows = summary.enrich(call(client.shipments), requests)
+    if len(requests) >= EVENT_LIMIT:
+        st.caption(f"Recipient and package details come from the latest {EVENT_LIMIT} sends.")
 
-    stuck = [s["note_number"] or s["tracking_id"] for s in shipments if s["status"] == "EXCEPTION"]
+    with st.expander("Filters", expanded=True):
+        a, b, c, d = st.columns(4)
+        note = a.text_input("Delivery note", key="f_note")
+        tracking = b.text_input("Tracking ID", key="f_tracking")
+        recipient = c.text_input("Recipient", key="f_recipient")
+        zip_code = d.text_input("Zip code", key="f_zip")
+        a, b, c, d = st.columns(4)
+        statuses = a.multiselect("Status", summary.STATUSES, key="f_status")
+        provinces = b.multiselect("Province", summary.options(rows, "province"), key="f_province")
+        city = c.text_input("City", key="f_city")
+        services = d.multiselect("Service", summary.options(rows, "service"), key="f_service")
+        a, b, c, d = st.columns(4)
+        with a:
+            packages = range_filter("Packages", "packages", rows, "f_packages")
+        with b:
+            weight = range_filter("Weight (kg)", "weight_kg", rows, "f_weight")
+        with c:
+            value = range_filter("Declared value", "declared_value", rows, "f_value")
+        with d:
+            delivery = delivery_filter(rows)
+
+    visible = summary.apply_filters(
+        rows,
+        contains={
+            "note_number": note, "tracking_id": tracking, "recipient": recipient,
+            "zip_code": zip_code, "city": city,
+        },
+        one_of={"status": statuses, "province": provinces, "service": services},
+        between={
+            k: v for k, v in
+            {"packages": packages, "weight_kg": weight, "declared_value": value}.items() if v
+        },
+        delivery=delivery,
+    )
+
+    counts = summary.status_counts(visible)
+    st.subheader(f"{len(visible)} of {len(rows)} shipments")
+    chart, numbers = st.columns([3, 1])
+    chart.bar_chart(summary.status_chart(counts), x="Status", y="Shipments", sort=False)
+    for status, count in counts.items():
+        numbers.metric(status.replace("_", " ").title(), count)
+
+    stuck = [s["note_number"] or s["tracking_id"] for s in visible if s["status"] == "EXCEPTION"]
     if stuck:
         st.error(f"{len(stuck)} shipment(s) with an exception: {', '.join(stuck)}")
-
-    chosen = st.multiselect("Filter by status", summary.STATUSES)
-    visible = [s for s in shipments if not chosen or s["status"] in chosen]
     if visible:
         st.dataframe(summary.shipment_rows(visible), hide_index=True)
+    elif rows:
+        st.info("No shipment matches these filters.")
     else:
-        st.info("No shipments to show. Load an export in the Load tab.")
+        st.info("No shipments yet. Load an export in the Load section.")
 
-# --- Problems ---------------------------------------------------------------------
-with tab_problems:
+
+def problems_section() -> None:
+    st.header("Problems")
     kinds = st.multiselect("Show", summary.PROBLEM_TYPES, default=summary.PROBLEM_TYPES)
     problems = [e for kind in kinds for e in call(client.events, type=kind)]
     problems.sort(key=lambda e: e["id"], reverse=True)
@@ -98,8 +156,9 @@ with tab_problems:
     else:
         st.success("No problems recorded.")
 
-# --- Load -------------------------------------------------------------------------
-with tab_load:
+
+def load_section() -> None:
+    st.header("Load")
     st.subheader("Upload an export")
     upload = st.file_uploader("LogiSur export (JSON)", type="json")
     if upload is not None:
@@ -147,13 +206,34 @@ with tab_load:
             result = call(client.submit, [note])
         show_result(result)
 
-# --- Batches ----------------------------------------------------------------------
-with tab_batches:
+
+def batches_section() -> None:
+    st.header("Batches")
     batches = summary.batch_rows(call(client.batches))
-    if batches:
-        st.dataframe([{k: v for k, v in b.items() if k != "_id"} for b in batches], hide_index=True)
-        labels = {b["_id"]: f"{b['Batch']} · {b['Operation']} · {b['Started']}" for b in batches}
-        picked = st.selectbox("Open a batch", list(labels), format_func=labels.get)
-        st.dataframe(summary.event_rows(call(client.batch, picked)["events"]), hide_index=True)
-    else:
+    if not batches:
         st.info("Nothing has been sent yet.")
+        return
+    st.dataframe([{k: v for k, v in b.items() if k != "_id"} for b in batches], hide_index=True)
+    labels = {b["_id"]: f"{b['Batch']} · {b['Operation']} · {b['Started']}" for b in batches}
+    picked = st.selectbox("Open a batch", list(labels), format_func=labels.get)
+    st.dataframe(summary.event_rows(call(client.batch, picked)["events"]), hide_index=True)
+
+
+if not client.is_up():
+    st.error(
+        f"Cannot reach the backend at {BACKEND_URL}. "
+        "Start it with `uv run uvicorn app.main:app` in the logisur-bridge repository."
+    )
+    st.stop()
+
+with st.sidebar:
+    st.title("LogiSur")
+    st.caption("Expreso Andino")
+    section = st.radio("Section", SECTIONS, label_visibility="collapsed", key="section")
+
+{
+    "Shipments": shipments_section,
+    "Problems": problems_section,
+    "Load": load_section,
+    "Batches": batches_section,
+}[section]()

@@ -10,12 +10,25 @@ Interfaz web para el equipo de operaciones de LogiSur. Muestra dónde está cada
 
 ## Qué tiene
 
-| Pestaña | Qué muestra |
+Un menú vertical a la izquierda con las secciones, y a la derecha el contenido de la que se elige.
+
+| Sección | Qué muestra |
 | --- | --- |
-| **Shipments** | Cuántos envíos hay en cada estado (`CREATED`, `IN_TRANSIT`, `DELIVERED`, `EXCEPTION`), los que están en excepción resaltados, una tabla con filtro por estado y un botón para **actualizar los estados** consultando a Expreso. |
+| **Shipments** | Un gráfico de barras con la cantidad de envíos por estado (`CREATED`, `IN_TRANSIT`, `DELIVERED`, `EXCEPTION`), los envíos en excepción resaltados, filtros y la tabla. Un botón **actualiza los estados** consultando a Expreso. |
 | **Problems** | Los remitos que no se enviaron o fallaron (`INVALID`, `REJECTED`, `FAILED`, `STATUS_CHECK_FAILED`), cada uno con el motivo en una línea. |
 | **Load** | Subir un export JSON de LogiSur, o cargar un solo remito con un formulario. Muestra el resultado y los problemas de ese envío. |
 | **Batches** | Los lotes procesados con sus conteos, y el log completo de cada uno. |
+
+### Filtros de Shipments
+Se combinan entre sí, y el gráfico, los contadores y la tabla muestran solo lo que coincide.
+
+| Tipo | Campos |
+| --- | --- |
+| Texto (coincidencia parcial, sin distinguir mayúsculas) | Número de remito, `tracking_id`, destinatario, código postal, ciudad |
+| Lista para elegir | Estado, provincia, servicio (`standard` o `express`) |
+| Rango | Bultos, peso, valor declarado, fecha estimada de entrega |
+
+Los datos del destinatario y del paquete salen de lo que se envió a Expreso, que el backend guarda en cada evento. **No se puede filtrar por cliente, fecha del remito ni transportista,** porque no se envían a Expreso y por eso no quedan registrados. Los detalles se toman de los últimos 500 envíos que devuelve el backend.
 
 Si el backend no responde, la página lo dice y se detiene, en vez de mostrar datos viejos.
 

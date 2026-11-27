@@ -1,11 +1,15 @@
 from datetime import date
 
 from monitor.summary import (
+    apply_filters,
     batch_rows,
     build_note,
+    enrich,
+    options,
     problem_reason,
     problem_rows,
     shipment_rows,
+    status_chart,
     status_counts,
 )
 
@@ -32,7 +36,9 @@ def test_shipment_rows():
     [row] = shipment_rows([shipment("DELIVERED", "R-7")])
     assert row == {
         "Delivery note": "R-7", "Tracking ID": "AND-R-7", "Status": "DELIVERED",
-        "Estimated delivery": "2026-10-02", "Checked at": "2026-11-27T12:00:00+00:00",
+        "Estimated delivery": "2026-10-02", "Recipient": None, "City": None, "Province": None,
+        "Zip code": None, "Service": None, "Packages": None, "Weight (kg)": None,
+        "Declared value": None, "Checked at": "2026-11-27T12:00:00+00:00",
     }
 
 
@@ -90,3 +96,109 @@ def test_build_note_uses_the_names_the_backend_accepts():
     assert note["service"] == "URGENTE"
     assert note["carrier"] == "Expreso Andino"
     assert note["recipient"]["phone"] is None
+
+
+# --- enrich, filters and the chart ------------------------------------------------------
+
+
+def sent_event(tracking_id, **request) -> dict:
+    return {"type": "SENT", "tracking_id": tracking_id, "detail": {"request": request}}
+
+
+REQUEST = {
+    "service": "express", "packages": 3, "weight_kg": 12.5, "declared_value": 900.0,
+    "recipient": {"name": "Ferretería", "city": "Salta", "province": "Salta", "zip_code": "4400"},
+}
+
+
+def rows() -> list[dict]:
+    shipments = [shipment("IN_TRANSIT", "R-1"), shipment("EXCEPTION", "R-2"),
+                 shipment("DELIVERED", "R-3")]
+    other = {**REQUEST, "service": "standard", "packages": 1, "weight_kg": 2.0,
+             "recipient": {**REQUEST["recipient"], "province": "Córdoba", "city": "Córdoba"}}
+    return enrich(shipments, [sent_event("AND-R-1", **REQUEST), sent_event("AND-R-2", **other)])
+
+
+def test_enrich_adds_the_fields_of_the_request():
+    first = rows()[0]
+    assert (first["recipient"], first["city"], first["province"], first["zip_code"]) == (
+        "Ferretería", "Salta", "Salta", "4400",
+    )
+    assert (first["service"], first["packages"], first["weight_kg"], first["declared_value"]) == (
+        "express", 3, 12.5, 900.0,
+    )
+
+
+def test_enrich_leaves_the_fields_empty_when_there_is_no_request():
+    third = rows()[2]
+    assert third["recipient"] is None and third["packages"] is None
+    assert third["status"] == "DELIVERED"
+
+
+def test_enrich_uses_the_newest_request_of_a_shipment():
+    newest_first = [
+        sent_event("AND-R-1", **{**REQUEST, "packages": 9}),
+        sent_event("AND-R-1", **REQUEST),
+    ]
+    assert enrich([shipment("IN_TRANSIT", "R-1")], newest_first)[0]["packages"] == 9
+
+
+def test_options_are_the_distinct_values_without_the_empty_ones():
+    assert options(rows(), "province") == ["Córdoba", "Salta"]
+
+
+def test_no_filters_keeps_everything():
+    assert apply_filters(rows()) == rows()
+    assert apply_filters(rows(), contains={"city": ""}, one_of={"province": []}) == rows()
+
+
+def test_contains_ignores_case_and_matches_part_of_the_value():
+    assert [r["note_number"] for r in apply_filters(rows(), contains={"city": "SAL"})] == ["R-1"]
+    assert [r["note_number"] for r in apply_filters(rows(), contains={"tracking_id": "r-2"})] == ["R-2"]
+
+
+def test_one_of_matches_any_of_the_chosen_values():
+    chosen = apply_filters(rows(), one_of={"province": ["Salta", "Córdoba"]})
+    assert [r["note_number"] for r in chosen] == ["R-1", "R-2"]
+
+
+def test_a_row_without_the_value_of_an_active_filter_does_not_match():
+    assert [r["note_number"] for r in apply_filters(rows(), one_of={"service": ["standard"]})] == ["R-2"]
+    assert apply_filters(rows(), between={"packages": (0, 100)}) != rows()
+    assert all(r["note_number"] != "R-3" for r in apply_filters(rows(), between={"packages": (0, 100)}))
+
+
+def test_between_includes_both_ends():
+    kept = apply_filters(rows(), between={"weight_kg": (2.0, 12.5)})
+    assert [r["note_number"] for r in kept] == ["R-1", "R-2"]
+    assert apply_filters(rows(), between={"weight_kg": (3.0, 12.0)}) == []
+
+
+def test_delivery_range_uses_the_estimated_date():
+    assert len(apply_filters(rows(), delivery=(date(2026, 10, 2), date(2026, 10, 2)))) == 3
+    assert apply_filters(rows(), delivery=(date(2026, 10, 3), date(2026, 10, 9))) == []
+
+
+def test_filters_all_have_to_match():
+    kept = apply_filters(
+        rows(), contains={"city": "salta"}, one_of={"status": ["IN_TRANSIT"]},
+        between={"packages": (3, 3)},
+    )
+    assert [r["note_number"] for r in kept] == ["R-1"]
+    assert apply_filters(rows(), contains={"city": "salta"}, one_of={"status": ["EXCEPTION"]}) == []
+
+
+def test_status_chart_has_every_status_in_order_even_with_zero():
+    assert status_chart({"IN_TRANSIT": 2}) == [
+        {"Status": "CREATED", "Shipments": 0},
+        {"Status": "IN_TRANSIT", "Shipments": 2},
+        {"Status": "DELIVERED", "Shipments": 0},
+        {"Status": "EXCEPTION", "Shipments": 0},
+    ]
+
+
+def test_shipment_rows_include_the_request_fields_when_enriched():
+    [row] = shipment_rows(rows()[:1])
+    assert (row["Recipient"], row["Province"], row["Service"], row["Packages"]) == (
+        "Ferretería", "Salta", "express", 3,
+    )
