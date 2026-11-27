@@ -32,22 +32,59 @@ Los datos del destinatario y del paquete salen de lo que se envió a Expreso, qu
 
 Si el backend no responde, la página lo dice y se detiene, en vez de mostrar datos viejos.
 
-## Cómo correrlo
+## Cómo levantarlo
 
-Requisitos: [uv](https://docs.astral.sh/uv/) y el backend de [logisur-bridge](https://github.com/QchuDev/logisur-bridge) levantado (`uv run uvicorn app.main:app` en ese repositorio, con la API de prueba de Expreso en el puerto 9000).
+Esta app **no funciona sola**: lee los eventos de un backend. Ese backend es otro repositorio, [logisur-bridge](https://github.com/QchuDev/logisur-bridge), del que depende. Hay que tenerlo clonado y levantado antes de abrir la app. La app no lo arranca por su cuenta.
+
+Requisitos: [uv](https://docs.astral.sh/uv/) (instala Python 3.12 si falta) y acceso a los dos repositorios.
+
+Se necesitan **tres terminales**. Los comandos asumen que clonaste los dos repositorios en la misma carpeta:
 
 ```
+git clone https://github.com/QchuDev/logisur-bridge.git
+git clone https://github.com/QchuDev/logisur-monitor.git
+```
+
+**Terminal 1: la API de prueba de Expreso Andino** (viene en el kit del challenge, dentro del backend)
+```
+cd logisur-bridge
+python3 docs/consigna/caso-expreso-kit/expreso_api.py 9000
+```
+
+**Terminal 2: el backend**
+```
+cd logisur-bridge
+cp .env.example .env     # y completar EXPRESO_API_KEY (la del kit: docs/consigna/caso-expreso-kit/API.md)
+uv sync
+rm -f data/logisur.db data/logisur.db-wal data/logisur.db-shm
+uv run uvicorn app.main:app
+```
+Queda en `http://localhost:8000`. El `rm` borra una base de una corrida anterior: la API de prueba de Expreso olvida todo al apagarse, y los envíos viejos de esa base ya no existirían ahí. Más detalles en el [README del backend](https://github.com/QchuDev/logisur-bridge#cómo-correrlo).
+
+**Terminal 3: esta app**
+```
+cd logisur-monitor
 uv sync
 uv run streamlit run app.py
 ```
+Se abre en `http://localhost:8501`.
 
-Se abre en `http://localhost:8501`. La URL del backend se cambia con la variable `BACKEND_URL` (por defecto `http://localhost:8000`):
+**Primera vez:** la app arranca vacía. Ve a la sección **Load**, sube el archivo `logisur-bridge/data/inbox/remitos_2026-09-30.json` y pulsa **Send export to Expreso**. Después mira **Shipments**, **Problems** y **Batches**.
+
+Si el backend no está levantado, la página lo avisa con un mensaje y no muestra nada más.
+
+### Si el backend está en otro lugar
+La URL se cambia con la variable `BACKEND_URL` (por defecto `http://localhost:8000`):
 
 ```
 BACKEND_URL=http://otro-host:8000 uv run streamlit run app.py
 ```
 
-Tests: `uv run pytest`. Usan un cliente que responde desde memoria y no necesitan el backend.
+### Tests
+`uv run pytest`. Usan un cliente que responde desde memoria y no necesitan el backend.
+
+### Qué endpoints del backend usa
+`GET /shipments`, `POST /shipments/refresh`, `POST /shipments`, `GET /events`, `GET /batches` y `GET /batches/{batch_id}`. Están documentados en el [README del backend](https://github.com/QchuDev/logisur-bridge#parte-2) y en su `docs/modulos/01-api.md`.
 
 ## Cómo está armado
 
