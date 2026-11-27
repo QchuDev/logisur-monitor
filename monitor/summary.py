@@ -98,3 +98,17 @@ def build_note(
         "carrier": carrier,
         "service": SERVICES[service],
     }
+
+
+def event_rows(events: list[dict]) -> list[dict]:
+    """Every event of a batch, in the order they happened."""
+    return [
+        {
+            "When": e["occurred_at"],
+            "Event": e["type"],
+            "Delivery note": e["note_number"],
+            "Tracking ID": e["tracking_id"],
+            "Shipment status": e["shipment_status"],
+        }
+        for e in events
+    ]
