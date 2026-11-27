@@ -1,4 +1,4 @@
-"""Smoke tests of the Streamlit page, with a backend client that answers from memory."""
+"""Smoke tests of the pages, with a backend client that answers from memory."""
 from pathlib import Path
 
 import pytest
@@ -24,18 +24,18 @@ def event(id_, type_, number, tracking_id=None, **detail) -> dict:
     }
 
 
-def sent(id_, number, province, city, service="standard", packages=1, weight=10.0) -> dict:
+def sent(id_, number, province, city, service="standard") -> dict:
     return event(id_, "SENT", number, f"AND-{number}", request={
-        "external_ref": number, "service": service, "packages": packages,
-        "weight_kg": weight, "declared_value": 100.0,
-        "recipient": {"name": f"Customer {number}", "city": city, "province": province,
+        "external_ref": number, "service": service, "packages": 2, "weight_kg": 10.0,
+        "declared_value": 100.0,
+        "recipient": {"name": f"Cliente {number}", "city": city, "province": province,
                       "zip_code": "5000"},
     })
 
 
 @pytest.fixture
 def backend(monkeypatch):
-    """Patches the client; `calls` records what the page asked for."""
+    """Patches the client; `calls` records what the pages asked for."""
     calls: list[tuple] = []
     shipments = [
         shipment("IN_TRANSIT", "R-1"), shipment("IN_TRANSIT", "R-2"),
@@ -43,16 +43,15 @@ def backend(monkeypatch):
     ]
     by_type = {
         "SENT": [
-            sent(4, "R-4", "Salta", "Salta", "express", 5, 50.0),
+            sent(4, "R-4", "Salta", "Salta", "express"),
             sent(3, "R-3", "Córdoba", "Villa María"),
-            sent(2, "R-2", "Salta", "Cafayate", packages=3, weight=30.0),
+            sent(2, "R-2", "Salta", "Cafayate"),
             sent(1, "R-1", "Córdoba", "Córdoba"),
         ],
-        "INVALID": [event(5, "INVALID", "R-9", errors=[{"field": "packages", "message": "bad"}])],
+        "INVALID": [event(5, "INVALID", "R-9", errors=[
+            {"field": "packages", "message": "Input should be greater than or equal to 1"}
+        ])],
     }
-
-    def fake_events(self, type=None, limit=200):
-        return by_type.get(type, [])
 
     def fake_submit(self, notes):
         calls.append(("submit", notes))
@@ -66,10 +65,11 @@ def backend(monkeypatch):
 
     monkeypatch.setattr(BackendClient, "is_up", lambda self: True)
     monkeypatch.setattr(BackendClient, "shipments", lambda self, status=None: shipments)
-    monkeypatch.setattr(BackendClient, "events", fake_events)
+    monkeypatch.setattr(BackendClient, "events",
+                        lambda self, type=None, limit=200: by_type.get(type, []))
     monkeypatch.setattr(BackendClient, "batches", lambda self, limit=50: [{
         "batch_id": "0123456789abcdef", "started_at": "2026-11-27T12:00:00+00:00",
-        "finished": True, "operation": "submit", "counts": {"SENT": 2},
+        "finished": True, "operation": "submit", "counts": {"SENT": 2, "INVALID": 1},
     }])
     monkeypatch.setattr(BackendClient, "batch", lambda self, batch_id: {
         "batch_id": batch_id, "finished": True, "counts": {}, "events": [],
@@ -79,170 +79,128 @@ def backend(monkeypatch):
     return calls
 
 
-def run() -> AppTest:
-    return AppTest.from_file(APP, default_timeout=15).run()
+def open_page(page: str | None = None) -> AppTest:
+    at = AppTest.from_file(APP, default_timeout=15).run()
+    if page:
+        at.switch_page(f"views/{page}.py").run()
+    return at
 
 
-def go_to(at: AppTest, section: str) -> AppTest:
-    return at.sidebar.radio(key="section").set_value(section).run()
+def metrics(at: AppTest) -> dict:
+    return {m.label: m.value for m in at.metric}
 
 
-def table_rows(at: AppTest) -> int:
-    return len(at.dataframe[-1].value)
+def markdown(at: AppTest) -> str:
+    return "\n".join(m.value for m in at.markdown)
 
 
-# --- layout -------------------------------------------------------------------------
+# --- Inicio -------------------------------------------------------------------------------
 
 
-def test_the_sections_are_a_vertical_menu_on_the_left_and_there_are_no_tabs(backend):
-    at = run()
+def test_home_is_what_needs_attention(backend):
+    at = open_page()
 
     assert not at.exception
-    assert at.sidebar.radio(key="section").options == ["Shipments", "Problems", "Load", "Batches"]
-    assert len(at.tabs) == 0
-    assert at.header[0].value == "Shipments"
+    assert at.header[0].value == "Qué requiere atención"
+    # R-4 has a problem, R-9 was not sent, R-1 and R-2 are past their date (2026-10-02).
+    assert metrics(at) == {"Envíos con problema": "1", "Remitos sin enviar": "1",
+                           "Envíos atrasados": "2"}
 
 
-def test_each_section_has_its_own_content(backend):
-    at = run()
+def test_home_explains_each_case_in_plain_words(backend):
+    text = markdown(open_page())
+    assert "**R-4**" in text and "**R-9**" in text
+    assert "Datos incompletos: La cantidad de bultos debe ser al menos 1" in text
+    assert "Expreso informa un problema con el envío" in text
 
-    assert [go_to(at, s).header[0].value for s in ("Problems", "Load", "Batches", "Shipments")] == [
-        "Problems", "Load", "Batches", "Shipments",
-    ]
+
+# --- Envíos -------------------------------------------------------------------------------
+
+
+def test_shipments_page_has_a_chart_and_cards_instead_of_a_table(backend):
+    at = open_page("envios")
+
     assert not at.exception
-
-
-# --- shipments ------------------------------------------------------------------------
-
-
-def test_the_shipments_section_has_a_bar_chart_and_a_count_per_status(backend):
-    at = run()
-
+    assert at.header[0].value == "Envíos"
+    assert at.subheader[0].value == "4 de 4 envíos"
     assert len(at.get("vega_lite_chart")) == 1
-    assert {m.label: m.value for m in at.metric[:4]} == {
-        "Created": "0", "In Transit": "2", "Delivered": "1", "Exception": "1",
-    }
-    assert at.subheader[0].value == "4 of 4 shipments"
-    assert table_rows(at) == 4
+    assert len(at.dataframe) == 0
+    assert ":red-badge[Con problema]" in markdown(at)
 
 
-def test_a_shipment_with_an_exception_is_called_out(backend):
-    at = run()
-    assert any("R-4" in e.value for e in at.error)
-
-
-def test_filter_by_province_narrows_the_table_the_counts_and_the_chart(backend):
-    at = run()
+def test_shipments_can_be_searched_and_filtered(backend):
+    at = open_page("envios")
 
     at.multiselect(key="f_province").set_value(["Salta"]).run()
+    assert at.subheader[0].value == "2 de 4 envíos"
 
-    assert at.subheader[0].value == "2 of 4 shipments"
-    assert table_rows(at) == 2
-    assert {m.label: m.value for m in at.metric[:4]} == {
-        "Created": "0", "In Transit": "1", "Delivered": "0", "Exception": "1",
-    }
-
-
-def test_filters_combine(backend):
-    at = run()
-
-    at.multiselect(key="f_province").set_value(["Salta"]).run()
     at.multiselect(key="f_status").set_value(["EXCEPTION"]).run()
+    assert at.subheader[0].value == "1 de 4 envíos"
 
-    assert at.subheader[0].value == "1 of 4 shipments"
-
-
-def test_text_filters_match_part_of_the_value_without_caring_about_case(backend):
-    at = run()
-
-    at.text_input(key="f_city").set_value("villa").run()
-
-    assert at.subheader[0].value == "1 of 4 shipments"
-    assert table_rows(at) == 1
+    at.multiselect(key="f_province").set_value([]).run()
+    at.multiselect(key="f_status").set_value([]).run()
+    at.text_input(key="f_search").set_value("villa").run()
+    assert at.subheader[0].value == "1 de 4 envíos"
 
 
-def test_filter_by_service_and_by_delivery_note(backend):
-    at = run()
-
-    at.multiselect(key="f_service").set_value(["express"]).run()
-    assert at.subheader[0].value == "1 of 4 shipments"
-
-    at.multiselect(key="f_service").set_value([]).run()
-    at.text_input(key="f_note").set_value("R-2").run()
-    assert at.subheader[0].value == "1 of 4 shipments"
+def test_a_search_without_matches_says_so(backend):
+    at = open_page("envios")
+    at.text_input(key="f_search").set_value("nadie").run()
+    assert any("Ningún envío coincide" in i.value for i in at.info)
 
 
-def test_a_filter_with_no_match_says_so(backend):
-    at = run()
+def test_refresh_asks_the_backend(backend):
+    at = open_page("envios")
 
-    at.text_input(key="f_recipient").set_value("nobody").run()
-
-    assert at.subheader[0].value == "0 of 4 shipments"
-    assert any("No shipment matches" in i.value for i in at.info)
-
-
-def test_refresh_asks_the_backend_and_reports_it(backend):
-    at = run()
-
-    next(b for b in at.button if b.label == "Refresh statuses").click().run()
+    next(b for b in at.button if b.label == "Actualizar estados").click().run()
 
     assert ("refresh",) in backend
-    assert any("Checked 4 shipments" in s.value for s in at.success)
+    assert any("Se actualizaron 4 envíos" in s.value for s in at.success)
 
 
-# --- other sections ---------------------------------------------------------------------
+# --- Cargar and Historial -----------------------------------------------------------------
 
 
-def test_the_problems_section_counts_what_was_recorded(backend):
-    at = go_to(run(), "Problems")
-    assert any(m.label == "Problems recorded" and m.value == "1" for m in at.metric)
-
-
-def test_the_form_sends_one_note_with_the_backend_field_names(backend):
-    at = go_to(run(), "Load")
+def test_the_form_sends_one_note(backend):
+    at = open_page("cargar")
     at.text_input(key="note_number").set_value("R-10000999")
-    at.text_input(key="customer").set_value("Textil")
-    at.selectbox(key="service").select("Urgent")
+    at.selectbox(key="service").select("Urgente")
 
-    next(b for b in at.button if b.label == "Send note to Expreso").click().run()
+    next(b for b in at.button if b.label == "Enviar a Expreso").click().run()
 
     [(_name, notes)] = [c for c in backend if c[0] == "submit"]
-    assert len(notes) == 1
-    assert notes[0]["note_number"] == "R-10000999"
-    assert notes[0]["service"] == "URGENTE"
-    assert notes[0]["recipient"]["phone"] is None
-    assert any("Everything that could be sent was sent" in s.value for s in at.success)
+    assert (notes[0]["note_number"], notes[0]["service"]) == ("R-10000999", "URGENTE")
+    assert metrics(at)["Creados en Expreso"] == "1"
+    assert any("Se cargó todo" in s.value for s in at.success)
 
 
-def test_the_result_of_a_load_has_a_label_for_every_count(backend):
-    at = go_to(run(), "Load")
-    at.text_input(key="note_number").set_value("R-10000999")
+def test_history_lists_each_batch_with_a_readable_title(backend):
+    at = open_page("historial")
 
-    next(b for b in at.button if b.label == "Send note to Expreso").click().run()
-
-    assert {m.label: m.value for m in at.metric}["Delivery notes received"] == "1"
-    assert {m.label: m.value for m in at.metric}["Created in Expreso"] == "1"
+    assert not at.exception
+    [expander] = at.expander
+    assert expander.label == "27/11/2026 09:00 · Carga de remitos · 2 envíos, 1 con problemas"
 
 
-# --- errors -----------------------------------------------------------------------------
+# --- errors -------------------------------------------------------------------------------
 
 
-def test_if_the_backend_is_down_the_page_says_so_and_stops(monkeypatch):
+def test_if_the_backend_is_down_the_page_says_so(monkeypatch):
     monkeypatch.setattr(BackendClient, "is_up", lambda self: False)
 
-    at = run()
+    at = open_page()
 
-    assert any("Cannot reach the backend" in e.value for e in at.error)
-    assert len(at.sidebar.radio) == 0
+    assert any("No se puede conectar" in e.value for e in at.error)
+    assert len(at.header) == 0
 
 
-def test_a_backend_error_while_loading_is_shown_not_raised(monkeypatch, backend):
+def test_a_backend_error_is_shown_not_raised(monkeypatch, backend):
     def broken(self, status=None):
         raise BackendError("500: boom")
 
     monkeypatch.setattr(BackendClient, "shipments", broken)
 
-    at = run()
+    at = open_page()
 
     assert not at.exception
     assert any("500: boom" in e.value for e in at.error)
