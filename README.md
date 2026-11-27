@@ -34,17 +34,38 @@ Si el backend no responde, la página lo dice y se detiene, en vez de mostrar da
 
 ## Cómo levantarlo
 
-Esta app **no funciona sola**: lee los eventos de un backend. Ese backend es otro repositorio, [logisur-bridge](https://github.com/QchuDev/logisur-bridge), del que depende. Hay que tenerlo clonado y levantado antes de abrir la app. La app no lo arranca por su cuenta.
-
-Requisitos: [uv](https://docs.astral.sh/uv/) (instala Python 3.12 si falta) y acceso a los dos repositorios.
-
-Se necesitan **tres terminales**. Los comandos asumen que clonaste los dos repositorios en la misma carpeta:
+Esta app **no funciona sola**: lee los eventos de un backend. Ese backend es otro repositorio, [logisur-bridge](https://github.com/QchuDev/logisur-bridge), del que depende. Hay que clonar los dos en la misma carpeta:
 
 ```
 git clone https://github.com/QchuDev/logisur-bridge.git
 git clone https://github.com/QchuDev/logisur-monitor.git
 ```
 
+### Con Docker (recomendado)
+Requisitos: Docker con Compose 2.20 o superior.
+
+```
+cp logisur-bridge/.env.example logisur-bridge/.env   # y completar EXPRESO_API_KEY (ver logisur-bridge/docs/consigna/caso-expreso-kit/API.md)
+cd logisur-monitor
+docker compose up --build
+```
+
+Abrir `http://localhost:8501`. Un solo comando levanta los tres servicios, cada uno en su contenedor y en orden:
+
+| Servicio | Qué es | Puerto |
+| --- | --- | --- |
+| `expreso` | La API de prueba de Expreso Andino, del kit del challenge | 9000 |
+| `backend` | El backend de logisur-bridge | 8000 |
+| `monitor` | Esta app | 8501 |
+
+El `docker-compose.yml` de este repo incluye el de `../logisur-bridge`, así que el backend se puede levantar solo desde su repositorio con `docker compose up --build`.
+
+- **Cada arranque empieza limpio:** la base del backend vive en memoria, igual que la API de prueba de Expreso, que olvida todo al apagarse.
+- **Puertos ocupados:** se cambian con `MONITOR_PORT`, `BACKEND_PORT` y `EXPRESO_PORT` (por ejemplo, `MONITOR_PORT=18501 docker compose up`).
+- **Para apagar:** `docker compose down`.
+
+### Sin Docker
+Se necesitan **tres terminales**.
 **Terminal 1: la API de prueba de Expreso Andino** (viene en el kit del challenge, dentro del backend)
 ```
 cd logisur-bridge
