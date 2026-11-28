@@ -26,7 +26,6 @@ beforeEach(() => {
   shipmentsReply = () => Response.json({ items: [shipment], total: 120 });
   fetchMock = vi.fn(async (url: string) => {
     if (url.includes("/shipments/summary")) return Response.json(summary);
-    if (url.includes("/unsent")) return Response.json({ items: [], total: 4 });
     return shipmentsReply();
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -42,7 +41,6 @@ it("asks for the first page, newest first, and shows the counters", async () => 
   expect(await screen.findByText("Ana")).toBeTruthy();
   expect(lastShipmentUrl()).toMatch(/\/shipments\?sort=-created&limit=50&offset=0$/);
   expect(screen.getByRole("button", { name: /Atrasados/ }).textContent).toContain("3");
-  expect((await screen.findByRole("button", { name: /Sin enviar/ })).textContent).toContain("4");
   expect(screen.getByText("02/10/2026")).toBeTruthy();
 });
 
@@ -109,7 +107,6 @@ it("refreshes the statuses and reads everything again", async () => {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") return Response.json({ batch_id: "b", checked: 9, failed: 1 });
     if (url.includes("/shipments/summary")) return Response.json(summary);
-    if (url.includes("/unsent")) return Response.json({ items: [], total: 0 });
     if (url.includes("/log")) return Response.json({ items: [], total: 0 });
     return shipmentsReply();
   });
@@ -127,7 +124,6 @@ it("refreshes the statuses and reads everything again", async () => {
 it("shows the calls of the chosen shipment at the end of the page", async () => {
   fetchMock.mockImplementation(async (url: string) => {
     if (url.includes("/shipments/summary")) return Response.json(summary);
-    if (url.includes("/unsent")) return Response.json({ items: [], total: 0 });
     if (url.includes("/log")) return Response.json({ items: [], total: 0 });
     return shipmentsReply();
   });
@@ -136,20 +132,4 @@ it("shows the calls of the chosen shipment at the end of the page", async () => 
   fireEvent.click(await screen.findByRole("button", { name: "R-00000001" }));
   expect(await screen.findByText(labels.log.forNote("R-00000001"))).toBeTruthy();
   await vi.waitFor(() => expect(fetchMock.mock.calls.map(([u]) => String(u)).some((u) => /\/log\?note_number=R-00000001&limit=50/.test(u))).toBe(true));
-});
-
-it("lists the unsent notes with the reason in Spanish", async () => {
-  const note = { note_number: "R-00000009", recipient_name: "Luis", batch_id: "b", last_attempt_at: "2026-11-28T12:00:00Z",
-    http_status: 422, attempts: 1, reason: "bad", errors: [{ field: "recipient.zip_code", code: "rejected_by_expreso", message: "must be 4 digits" }] };
-  const other = { ...note, note_number: "R-00000010", http_status: null, errors: [], reason: "connection_error" };
-  fetchMock.mockImplementation(async (url: string) => {
-    if (url.includes("/shipments/summary")) return Response.json(summary);
-    if (url.includes("/unsent")) return Response.json({ items: [note, other], total: 2 });
-    return shipmentsReply();
-  });
-  render(<Envios />);
-  fireEvent.click(await screen.findByRole("button", { name: /Sin enviar/ }));
-  expect(await screen.findByText("Expreso rechazó el código postal: must be 4 digits")).toBeTruthy();
-  expect(screen.getByText("Expreso no respondió")).toBeTruthy();
-  expect(screen.getAllByText("28/11/2026, 09:00")).toHaveLength(2);
 });

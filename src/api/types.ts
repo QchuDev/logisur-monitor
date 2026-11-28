@@ -50,17 +50,6 @@ export interface FieldError {
   message: string;
 }
 
-export interface UnsentNote {
-  note_number: string;
-  recipient_name: string | null;
-  batch_id: string;
-  last_attempt_at: string;
-  http_status: number | null;
-  attempts: number;
-  reason: string | null;
-  errors: FieldError[];
-}
-
 export interface LogEntry {
   id: number;
   batch_id: string;

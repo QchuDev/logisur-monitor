@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getShipments, getSummary, getUnsent, refreshShipments } from "../api/client";
+import { getShipments, getSummary, refreshShipments } from "../api/client";
 import type { ApiError } from "../api/client";
 import type { Status } from "../api/types";
 import { useApi } from "../api/useApi";
@@ -8,7 +8,6 @@ import { LogPanel } from "../components/LogPanel";
 import type { LogFilter } from "../components/LogPanel";
 import { Pager } from "../components/Pager";
 import { ShipmentsTable } from "../components/ShipmentsTable";
-import { UnsentTable } from "../components/UnsentTable";
 import { PAGE_SIZE } from "../config";
 import { labels } from "../labels";
 
@@ -45,7 +44,6 @@ function Card({ text, count, active, onClick }: CardProps) {
 export function Envios() {
   const [filters, setFilters] = useState(initialFilters);
   const [search, setSearch] = useState("");
-  const [showUnsent, setShowUnsent] = useState(false);
   const [version, setVersion] = useState(0); // bumped to read everything again
   const [log, setLog] = useState<LogFilter | null>(null); // a shipment's calls, or the last refresh's
   const [refresh, setRefresh] = useState<{ running: boolean; message?: string; error?: ApiError }>({
@@ -62,7 +60,6 @@ export function Envios() {
   }, [search]);
 
   const summary = useApi(getSummary, [version]);
-  const unsent = useApi(() => getUnsent({ limit: 1 }), [version]);
   const shipments = useApi(
     () =>
       getShipments({
@@ -113,110 +110,89 @@ export function Envios() {
       {refresh.error && <ErrorNotice error={refresh.error} />}
 
       {summary.error && <ErrorNotice error={summary.error} />}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {STATUSES.map((status) => (
           <Card
             key={status}
             text={labels.status[status]}
             count={summary.data?.by_status[status]}
-            active={!showUnsent && filters.status === status}
-            onClick={() => {
-              setShowUnsent(false);
-              update({ status: filters.status === status ? "" : status });
-            }}
+            active={filters.status === status}
+            onClick={() => update({ status: filters.status === status ? "" : status })}
           />
         ))}
         <Card
           text={labels.shipments.cards.late}
           count={summary.data?.late}
-          active={!showUnsent && filters.late}
-          onClick={() => {
-            setShowUnsent(false);
-            update({ late: !filters.late });
-          }}
-        />
-        <Card
-          text={labels.shipments.cards.unsent}
-          count={unsent.data?.total}
-          active={showUnsent}
-          onClick={() => setShowUnsent(!showUnsent)}
+          active={filters.late}
+          onClick={() => update({ late: !filters.late })}
         />
       </div>
 
-      {showUnsent ? (
-        <>
-          <h2 className="text-lg font-semibold">{labels.unsent.title}</h2>
-          <UnsentTable key={version} />
-        </>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col text-sm">
-              {labels.shipments.filters.search}
-              <input
-                type="search"
-                className={`${field} w-72`}
-                placeholder={labels.shipments.filters.searchHint}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
-            <label className="flex flex-col text-sm">
-              {labels.shipments.filters.status}
-              <select className={field} value={filters.status} onChange={(e) => update({ status: e.target.value })}>
-                <option value="">{labels.shipments.filters.all}</option>
-                {STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {labels.status[status]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col text-sm">
-              {labels.shipments.filters.province}
-              <select className={field} value={filters.province} onChange={(e) => update({ province: e.target.value })}>
-                <option value="">{labels.shipments.filters.all}</option>
-                {summary.data?.provinces.map((province) => (
-                  <option key={province}>{province}</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col text-sm">
-              {labels.shipments.filters.service}
-              <select className={field} value={filters.service} onChange={(e) => update({ service: e.target.value })}>
-                <option value="">{labels.shipments.filters.all}</option>
-                {summary.data?.services.map((service) => (
-                  <option key={service} value={service}>
-                    {labels.service[service] ?? service}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col text-sm">
+          {labels.shipments.filters.search}
+          <input
+            type="search"
+            className={`${field} w-72`}
+            placeholder={labels.shipments.filters.searchHint}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <label className="flex flex-col text-sm">
+          {labels.shipments.filters.status}
+          <select className={field} value={filters.status} onChange={(e) => update({ status: e.target.value })}>
+            <option value="">{labels.shipments.filters.all}</option>
+            {STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {labels.status[status]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col text-sm">
+          {labels.shipments.filters.province}
+          <select className={field} value={filters.province} onChange={(e) => update({ province: e.target.value })}>
+            <option value="">{labels.shipments.filters.all}</option>
+            {summary.data?.provinces.map((province) => (
+              <option key={province}>{province}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col text-sm">
+          {labels.shipments.filters.service}
+          <select className={field} value={filters.service} onChange={(e) => update({ service: e.target.value })}>
+            <option value="">{labels.shipments.filters.all}</option>
+            {summary.data?.services.map((service) => (
+              <option key={service} value={service}>
+                {labels.service[service] ?? service}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
-          {shipments.error && <ErrorNotice error={shipments.error} />}
-          {!shipments.error && !shipments.data && <p>{labels.loading}</p>}
-          {shipments.data && total === 0 && (
-            <p className="text-slate-600">{filtered ? labels.shipments.empty : labels.shipments.emptyAll}</p>
-          )}
-          {shipments.data && total > 0 && (
-            <div aria-busy={shipments.loading}>
-              <ShipmentsTable
-                items={shipments.data.items}
-                sort={filters.sort}
-                onSort={onSort}
-                selected={log?.note_number ?? null}
-                onSelect={(note_number) => setLog({ note_number })}
-              />
-              <Pager
-                offset={filters.offset}
-                limit={PAGE_SIZE}
-                total={total}
-                onChange={(offset) => update({ offset })}
-              />
-            </div>
-          )}
-        </>
+      {shipments.error && <ErrorNotice error={shipments.error} />}
+      {!shipments.error && !shipments.data && <p>{labels.loading}</p>}
+      {shipments.data && total === 0 && (
+        <p className="text-slate-600">{filtered ? labels.shipments.empty : labels.shipments.emptyAll}</p>
+      )}
+      {shipments.data && total > 0 && (
+        <div aria-busy={shipments.loading}>
+          <ShipmentsTable
+            items={shipments.data.items}
+            sort={filters.sort}
+            onSort={onSort}
+            selected={log?.note_number ?? null}
+            onSelect={(note_number) => setLog({ note_number })}
+          />
+          <Pager
+            offset={filters.offset}
+            limit={PAGE_SIZE}
+            total={total}
+            onChange={(offset) => update({ offset })}
+          />
+        </div>
       )}
 
       <LogPanel

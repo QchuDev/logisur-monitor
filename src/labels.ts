@@ -47,7 +47,7 @@ export const labels = {
   },
   shipments: {
     title: "Envíos",
-    cards: { late: "Atrasados", unsent: "Sin enviar" },
+    cards: { late: "Atrasados" },
     filters: {
       search: "Buscar",
       searchHint: "Remito, destinatario, ciudad o código postal",
@@ -73,29 +73,21 @@ export const labels = {
     refreshed: (checked: number, failed: number) =>
       `Estados actualizados: ${checked} consultados, ${failed} con error.`,
   },
-  unsent: {
-    title: "Remitos sin enviar",
-    empty: "No hay remitos sin enviar.",
-    columns: {
-      note_number: "Remito",
-      recipient: "Destinatario",
-      last_attempt_at: "Último intento",
-      attempts: "Intentos",
-      reason: "Motivo",
-    },
-  },
   upload: {
     title: "Cargar remitos",
     file: {
-      title: "Subir el export",
-      input: "Archivo JSON del export de LogiSur",
+      title: "Subir un archivo",
+      drop: "Sube tu archivo .json",
+      hint: "Una lista de remitos. Puedes arrastrarlo hasta aquí.",
+      choose: "Elegir archivo",
       notJson: "El archivo no es un JSON válido.",
       notList: "El archivo tiene que ser una lista de remitos.",
-      ready: (count: number) => `${count} remitos en el archivo.`,
+      ready: (name: string, count: number) => `${name}: ${count} remitos.`,
       send: "Enviar a Expreso",
     },
     form: {
       title: "Cargar un remito",
+      groups: { note: "Remito", recipient: "Destinatario", parcel: "Paquete" },
       fields: {
         note_number: "Número de remito",
         note_date: "Fecha del remito",
@@ -109,9 +101,11 @@ export const labels = {
         packages: "Bultos",
         weight_kg: "Peso (kg)",
         volume_m3: "Volumen (m³)",
-        declared_value: "Valor declarado",
+        declared_value: "Valor declarado ($)",
         service: "Servicio",
       },
+      noteNumberHint: (digits: number) => `${digits} dígitos`,
+      choose: "Elegir…",
       services: { NORMAL: "Normal", URGENTE: "Urgente" },
       send: "Enviar remito",
     },

@@ -7,7 +7,6 @@ import type {
   Shipment,
   SubmitResult,
   Summary,
-  UnsentNote,
 } from "./types";
 
 // `network`: the bridge did not answer. `http`: it answered with an error status.
@@ -51,7 +50,6 @@ async function request<T>(path: string, params?: Params, init?: RequestInit): Pr
 
 export const getShipments = (params: Params) => request<Page<Shipment>>("/shipments", params);
 export const getSummary = () => request<Summary>("/shipments/summary");
-export const getUnsent = (params?: Params) => request<Page<UnsentNote>>("/unsent", params);
 export const getLog = (params: Params) => request<Page<LogEntry>>("/log", params);
 export const getOperations = (params?: Params) => request<Page<OperationSummary>>("/operations", params);
 

@@ -1,4 +1,4 @@
-# Remitos Monitor - Logisur
+# Remitos Monitor - Logisur 
 
 Interfaz web para el equipo de operaciones de LogiSur. Muestra dónde está cada envío creado en Expreso Andino, permite cargar remitos (el export del día o uno a mano) y deja revisar cada llamada que se hizo a Expreso. Es la **Parte 2** del challenge y consume la API del repositorio [logisur-bridge](https://github.com/QchuDev/logisur-bridge).
 
@@ -10,13 +10,13 @@ Interfaz web para el equipo de operaciones de LogiSur. Muestra dónde está cada
 
 ## Qué tiene
 
-Una barra lateral con tres pantallas. Todo está en español, con fechas en formato día/mes/año y hora de Argentina. Arriba a la derecha, un aviso dice si el bridge responde (se comprueba al abrir y cada 15 segundos).
+Una barra lateral fija con tres pantallas. Todo está en español, con fechas en formato día/mes/año y hora de Argentina. Arriba a la derecha, un aviso dice si el bridge responde (se comprueba al abrir y cada 15 segundos).
 
 | Pantalla | Qué hace |
 | --- | --- |
-| **Envíos** | Tarjetas con la cantidad por estado (Creado, En tránsito, Entregado, Con problema), de **Atrasados** y de **Sin enviar**. Cada tarjeta filtra la tabla; "Sin enviar" muestra los remitos que Expreso rechazó o no respondió, con el motivo. Filtros por estado, provincia, servicio y búsqueda (remito, destinatario, ciudad o código postal). La tabla se ordena por columna y se pagina. El botón **Actualizar estados** consulta a Expreso el estado de todos los envíos. |
-| **Cargar** | Subir el JSON del export de LogiSur (se comprueba que sea una lista) o completar el formulario de un remito. Después de enviar, muestra qué pasó con cada remito (creado, ya existía, datos incompletos, rechazado, no se pudo enviar, repetido, otro transportista), con los motivos a corregir en palabras simples. |
-| **Historial** | Lista de cargas y actualizaciones de estados, con la cantidad de llamadas, de remitos y de respuestas por código HTTP. Al elegir una, muestra sus llamadas, que se pueden filtrar por remito y por código HTTP. |
+| **Envíos** | Tarjetas con la cantidad por estado (Creado, En tránsito, Entregado, Con problema) y de **Atrasados**. Cada tarjeta filtra la tabla. Filtros por estado, provincia, servicio y búsqueda (remito, destinatario, ciudad o código postal). La tabla se ordena por columna y se pagina. El botón **Actualizar estados** consulta a Expreso el estado de todos los envíos. |
+| **Cargar** | Subir un archivo `.json` con una lista de remitos (con el botón o arrastrándolo; se comprueba que sea una lista) o completar el formulario de un remito. El formulario agrupa los campos en Remito, Destinatario y Paquete; el número de remito ya trae `R-` y solo se escriben los 8 dígitos, y la provincia se elige de la lista que acepta Expreso. Después de enviar, muestra qué pasó con cada remito (creado, ya existía, datos incompletos, rechazado, no se pudo enviar, repetido, otro transportista), con los motivos a corregir en palabras simples. |
+| **Historial** | Lista de cargas y actualizaciones de estados, con la cantidad de llamadas, de remitos y de respuestas por código HTTP. Al elegir una fila (con el mouse o con Tab y Enter), muestra sus llamadas, que se pueden filtrar por remito y por código HTTP. |
 
 **Panel de registros:** al final de las pantallas Envíos, Cargar e Historial. Lista cada llamada a Expreso con hora, remito, acción, código HTTP y la respuesta, que se expande. En Envíos muestra las llamadas del envío elegido (el número de remito de la tabla es un botón) o las de la última actualización de estados. En Cargar, las de esa carga. En Historial, las de la operación elegida.
 
@@ -79,14 +79,14 @@ Lo que cambia con el despliegue está en `src/config.ts`; los textos, en `src/la
 | Dónde | Qué | Por defecto |
 | --- | --- | --- |
 | `VITE_BACKEND_URL` | URL del bridge. Se fija **al construir** (argumento de build en Docker, variable de entorno con `npm`) | `http://localhost:8000` |
-| `config.ts` | Zona horaria de las fechas, tamaño de página, cada cuánto se comprueba la conexión, transportista del formulario | `America/Argentina/Buenos_Aires`, 50, 15 s, `Expreso Andino` |
+| `config.ts` | Zona horaria de las fechas, tamaño de página, cada cuánto se comprueba la conexión, transportista del formulario, prefijo y dígitos del número de remito, provincias que acepta Expreso | `America/Argentina/Buenos_Aires`, 50, 15 s, `Expreso Andino`, `R-` y 8, las 24 de `GET /v1/provinces` |
 
 ## Cómo está armado
 
 ```
 src/main.tsx, App.tsx       entrada, rutas y layout (barra lateral y encabezado)
 src/pages/                  Envios, Cargar, Historial: una pantalla por archivo
-src/components/             piezas compartidas: LogPanel, ShipmentsTable, UnsentTable,
+src/components/             piezas compartidas: LogPanel, ShipmentsTable,
                             NoteForm, SubmitResultView, Pager, StatusBadge, ErrorNotice,
                             ConnectionStatus
 src/api/types.ts            los tipos de la API, escritos a mano
@@ -103,20 +103,23 @@ El stack es React, Vite, TypeScript, Tailwind, react-router y Vitest con Testing
 
 ## Qué endpoints del bridge usa
 
-`GET /shipments`, `GET /shipments/summary`, `GET /unsent`, `GET /log`, `GET /operations`, `POST /shipments` y `POST /shipments/refresh`. Están descritos en `docs/modulos/01-api.md` del repositorio del bridge. El monitor envía los remitos con las claves del export de LogiSur (`nro_remito`, `destinatario`, `bultos`…).
+`GET /shipments`, `GET /shipments/summary`, `GET /log`, `GET /operations`, `POST /shipments` y `POST /shipments/refresh`. Están descritos en `docs/modulos/01-api.md` del repositorio del bridge. El monitor envía los remitos con las claves del export de LogiSur (`nro_remito`, `destinatario`, `bultos`…).
 
 ## Límites
 
 - **Sin autenticación:** la app y el bridge son abiertos. Para una prueba local alcanza; en producción es lo primero que haría falta.
 - **CORS con una lista de orígenes:** el bridge solo acepta los orígenes de `CORS_ORIGINS` (por defecto `http://localhost:5173`).
 - **Actualización a mano:** los estados se actualizan con el botón. No hay refresco periódico ni avisos de Expreso.
-- **Remitos que nunca llegaron a Expreso:** los inválidos, de otro transportista o sin provincias solo se ven en el resultado de la carga, no en "Sin enviar" ni en el historial, porque el bridge no los guarda.
-- **Sin corregir y reenviar desde la lista:** el motivo se ve, pero hay que volver a cargar el remito (a mano o en el archivo).
+- **Los remitos que no se crearon** (inválidos, rechazados o sin respuesta de Expreso) se ven en el resultado de la carga y, los que llegaron a Expreso, en el historial. No hay una lista aparte de pendientes.
+- **Sin corregir y reenviar desde la pantalla:** el motivo se ve, pero hay que volver a cargar el remito (a mano o en el archivo).
+- **Sin autocompletado de direcciones:** ciudad, dirección y código postal se escriben a mano; solo la provincia se elige de una lista.
 - **Sin pruebas de extremo a extremo:** las pruebas de Vitest simulan las respuestas del bridge. El recorrido completo se probó a mano con Docker.
 
 ## Cómo seguiría si fuera un producto
 
 1. Alertas por correo o chat cuando un envío entra en Con problema o se vence su fecha estimada.
-2. Corregir y reenviar un remito desde la lista de "Sin enviar".
+2. Autocompletado de direcciones en el formulario con un servicio de ubicaciones (por ejemplo Google Places, o la API Georef de Argentina), que complete ciudad, provincia y código postal a partir de la dirección. Necesita una clave, una dependencia nueva y mapear los nombres a los que acepta Expreso.
+3. Corregir y reenviar un remito desde el resultado de la carga.
 3. Historia de estados de cada envío, y filtros por cliente o por fecha.
 4. Usuarios y permisos (quién puede cargar y quién solo mirar).
+5. Volver a mostrar los remitos que no se pudieron crear como lista aparte (el bridge ya los da en `GET /unsent`), si operaciones lo necesita.

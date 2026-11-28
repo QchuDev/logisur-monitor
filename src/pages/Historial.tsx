@@ -59,32 +59,38 @@ export function Historial() {
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((operation) => (
-                  <tr
-                    key={operation.batch_id}
-                    className={`border-t border-slate-100 ${operation.batch_id === selected?.batch_id ? "bg-slate-100" : ""}`}
-                  >
-                    <td className="px-3 py-2">
-                      <button
-                        className="underline decoration-dotted hover:decoration-solid"
-                        aria-pressed={operation.batch_id === selected?.batch_id}
-                        onClick={() => select(operation)}
-                      >
-                        {formatDateTime(operation.started_at)}
-                      </button>
-                    </td>
-                    <td className="px-3 py-2">{text.operations[operation.operation] ?? operation.operation}</td>
-                    <td className="px-3 py-2">{operation.calls}</td>
-                    <td className="px-3 py-2">{operation.notes}</td>
-                    <td className="px-3 py-2">
-                      {Object.entries(operation.by_http_status).map(([status, count]) => (
-                        <span key={status} className="mr-2 whitespace-nowrap">
-                          {status === NO_RESPONSE ? text.noResponse : status}: {count}
-                        </span>
-                      ))}
-                    </td>
-                  </tr>
-                ))}
+                {data.items.map((operation) => {
+                  const current = operation.batch_id === selected?.batch_id;
+                  return (
+                    <tr
+                      key={operation.batch_id}
+                      tabIndex={0}
+                      aria-current={current || undefined}
+                      onClick={() => select(operation)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          select(operation);
+                        }
+                      }}
+                      className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-900 ${
+                        current ? "bg-slate-100" : ""
+                      }`}
+                    >
+                      <td className="whitespace-nowrap px-3 py-2">{formatDateTime(operation.started_at)}</td>
+                      <td className="px-3 py-2">{text.operations[operation.operation] ?? operation.operation}</td>
+                      <td className="px-3 py-2">{operation.calls}</td>
+                      <td className="px-3 py-2">{operation.notes}</td>
+                      <td className="px-3 py-2">
+                        {Object.entries(operation.by_http_status).map(([status, count]) => (
+                          <span key={status} className="mr-2 whitespace-nowrap">
+                            {status === NO_RESPONSE ? text.noResponse : status}: {count}
+                          </span>
+                        ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

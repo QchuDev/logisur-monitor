@@ -1,8 +1,8 @@
-import { CARRIER } from "./config";
+import { CARRIER, NOTE_PREFIX } from "./config";
 
 // What the form of one note holds: everything is text until the note is built.
 export interface NoteValues {
-  note_number: string;
+  note_number: string; // only the digits; the prefix is added when the note is built
   note_date: string; // "2026-09-30"
   customer: string;
   name: string;
@@ -42,7 +42,7 @@ const toNumber = (text: string) => (text.trim() === "" ? undefined : Number(text
 // One note with the keys of the LogiSur export, which is what the bridge reads.
 export function buildNote(v: NoteValues) {
   return {
-    nro_remito: v.note_number.trim(),
+    nro_remito: NOTE_PREFIX + v.note_number.trim(),
     fecha_remito: v.note_date || undefined,
     cliente: v.customer.trim(),
     destinatario: {

@@ -13,8 +13,8 @@ const links = [
 
 export function App() {
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      <nav aria-label="principal" className="w-48 shrink-0 bg-slate-900 p-4 text-slate-200">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <nav aria-label="principal" className="fixed inset-y-0 left-0 w-48 overflow-y-auto bg-slate-900 p-4 text-slate-200">
         <p className="mb-6 text-lg font-semibold text-white">{labels.app}</p>
         <ul className="space-y-1">
           {links.map(({ to, text }) => (
@@ -34,7 +34,7 @@ export function App() {
           ))}
         </ul>
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="ml-48 flex min-h-screen min-w-0 flex-col">
         <header className="flex justify-end border-b border-slate-200 bg-white px-6 py-3">
           <ConnectionStatus />
         </header>
