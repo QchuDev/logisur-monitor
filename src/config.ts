@@ -43,3 +43,11 @@ export const PROVINCES = [
 
 // How often the header checks that the bridge answers.
 export const CONNECTION_CHECK_MS = 15_000;
+
+// Shipments screen: the statuses are asked to Expreso again when the last refresh is older
+// than this. It is checked when the screen opens and every minute while it stays open.
+export const AUTO_REFRESH_MS = 5 * 60_000;
+export const AUTO_REFRESH_CHECK_MS = 60_000;
+
+// The HTTP codes the log can be filtered by: the ones the Expreso API answers with.
+export const LOG_HTTP_CODES = [200, 201, 400, 401, 404, 409, 422, 500, 503];

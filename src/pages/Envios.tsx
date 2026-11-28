@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { getShipments, getSummary, refreshShipments } from "../api/client";
+import { useEffect, useRef, useState } from "react";
+import { getOperations, getShipments, getSummary, refreshShipments } from "../api/client";
 import type { ApiError } from "../api/client";
 import type { Status } from "../api/types";
 import { useApi } from "../api/useApi";
@@ -8,7 +8,8 @@ import { LogPanel } from "../components/LogPanel";
 import type { LogFilter } from "../components/LogPanel";
 import { Pager } from "../components/Pager";
 import { ShipmentsTable } from "../components/ShipmentsTable";
-import { PAGE_SIZE } from "../config";
+import { AUTO_REFRESH_CHECK_MS, AUTO_REFRESH_MS, PAGE_SIZE } from "../config";
+import { formatDateTime } from "../format";
 import { labels } from "../labels";
 
 const STATUSES: Status[] = ["CREATED", "IN_TRANSIT", "DELIVERED", "EXCEPTION"];
@@ -46,6 +47,7 @@ export function Envios() {
   const [search, setSearch] = useState("");
   const [version, setVersion] = useState(0); // bumped to read everything again
   const [log, setLog] = useState<LogFilter | null>(null); // a shipment's calls, or the last refresh's
+  const [lastRefresh, setLastRefresh] = useState<string | null>(null); // when the statuses were last asked
   const [refresh, setRefresh] = useState<{ running: boolean; message?: string; error?: ApiError }>({
     running: false,
   });
@@ -79,32 +81,64 @@ export function Envios() {
   const onSort = (column: string) =>
     update({ sort: column === sortedBy && !filters.sort.startsWith("-") ? `-${column}` : column });
 
-  const refreshStatuses = async () => {
+  // One refresh at a time, whether it was asked for or it is the periodic one.
+  const running = useRef(false);
+  const refreshStatuses = async (asked: boolean) => {
+    if (running.current) return;
+    running.current = true;
     setRefresh({ running: true });
     try {
       const result = await refreshShipments();
+      setLastRefresh(new Date().toISOString());
       setRefresh({ running: false, message: labels.shipments.refreshed(result.checked, result.failed) });
-      setLog({ batch_id: result.batch_id });
+      if (asked) setLog({ batch_id: result.batch_id }); // the periodic one does not take the panel
     } catch (error) {
       setRefresh({ running: false, error: error as ApiError });
     }
+    running.current = false;
     setVersion((v) => v + 1);
   };
+
+  // The statuses are refreshed when the last refresh (of anyone, from any tab) is older than
+  // AUTO_REFRESH_MS. It is checked when the screen opens and every minute while it is open.
+  useEffect(() => {
+    const check = async () => {
+      try {
+        const operations = await getOperations({ limit: PAGE_SIZE });
+        const last = operations.items.find((operation) => operation.operation === "refresh");
+        setLastRefresh(last?.ended_at ?? null);
+        if ((await getSummary()).total === 0) return; // nothing to ask Expreso about
+        if (!last || Date.now() - Date.parse(last.ended_at) >= AUTO_REFRESH_MS) refreshStatuses(false);
+      } catch {
+        // the bridge does not answer: the connection notice says so, try again on the next check
+      }
+    };
+    check();
+    const timer = setInterval(check, AUTO_REFRESH_CHECK_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   const filtered = Boolean(filters.status || filters.province || filters.service || filters.late || filters.q);
   const total = shipments.data?.total ?? 0;
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">{labels.shipments.title}</h1>
-        <button
-          onClick={refreshStatuses}
-          disabled={refresh.running}
-          className="rounded bg-slate-900 px-4 py-2 text-white enabled:hover:bg-slate-700 disabled:opacity-50"
-        >
-          {refresh.running ? labels.shipments.refreshing : labels.shipments.refresh}
-        </button>
+        <div className="flex items-center gap-3 text-sm text-slate-600">
+          <span>
+            {lastRefresh
+              ? labels.shipments.lastRefresh(formatDateTime(lastRefresh), AUTO_REFRESH_MS / 60_000)
+              : labels.shipments.neverRefreshed}
+          </span>
+          <button
+            onClick={() => refreshStatuses(true)}
+            disabled={refresh.running}
+            className="rounded border border-slate-300 bg-white px-3 py-1 text-slate-900 enabled:hover:bg-slate-100 disabled:opacity-50"
+          >
+            {refresh.running ? labels.shipments.refreshing : labels.shipments.refresh}
+          </button>
+        </div>
       </div>
       {refresh.message && <p role="status" className="text-sm text-slate-700">{refresh.message}</p>}
       {refresh.error && <ErrorNotice error={refresh.error} />}
@@ -203,7 +237,8 @@ export function Envios() {
               ? labels.log.forRefresh
               : labels.log.heading
         }
-        filter={log}
+        filter={log ?? undefined}
+        onShowAll={log ? () => setLog(null) : undefined}
       />
     </section>
   );

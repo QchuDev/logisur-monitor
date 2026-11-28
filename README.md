@@ -14,11 +14,11 @@ Una barra lateral fija con tres pantallas. Todo está en español, con fechas en
 
 | Pantalla | Qué hace |
 | --- | --- |
-| **Envíos** | Tarjetas con la cantidad por estado (Creado, En tránsito, Entregado, Con problema) y de **Atrasados**. Cada tarjeta filtra la tabla. Filtros por estado, provincia, servicio y búsqueda (remito, destinatario, ciudad o código postal). La tabla se ordena por columna y se pagina. El botón **Actualizar estados** consulta a Expreso el estado de todos los envíos. |
+| **Envíos** | Tarjetas con la cantidad por estado (Creado, En tránsito, Entregado, Con problema) y de **Atrasados**. Cada tarjeta filtra la tabla. Filtros por estado, provincia, servicio y búsqueda (remito, destinatario, ciudad o código postal). La tabla se ordena por columna y se pagina. **Los estados se actualizan solos:** al abrir la pantalla y cada minuto mientras está abierta, si la última actualización (de cualquier usuario) tiene más de 5 minutos, se le vuelve a preguntar a Expreso. Arriba se ve cuándo fue la última, y el botón **Actualizar ahora** la fuerza. |
 | **Cargar** | Subir un archivo `.json` con una lista de remitos (con el botón o arrastrándolo; se comprueba que sea una lista) o completar el formulario de un remito. El formulario agrupa los campos en Remito, Destinatario y Paquete; el número de remito ya trae `R-` y solo se escriben los 8 dígitos, y la provincia se elige de la lista que acepta Expreso. Después de enviar, muestra qué pasó con cada remito (creado, ya existía, datos incompletos, rechazado, no se pudo enviar, repetido, otro transportista), con los motivos a corregir en palabras simples. |
-| **Historial** | Lista de cargas y actualizaciones de estados, con la cantidad de llamadas, de remitos y de respuestas por código HTTP. Al elegir una fila (con el mouse o con Tab y Enter), muestra sus llamadas, que se pueden filtrar por remito y por código HTTP. |
+| **Historial** | Lista de cargas y actualizaciones de estados, con la cantidad de llamadas, de remitos y de respuestas por código HTTP. Al elegir una fila (con el mouse o con Tab y Enter), el panel de registros muestra sus llamadas. |
 
-**Panel de registros:** al final de las pantallas Envíos, Cargar e Historial. Lista cada llamada a Expreso con hora, remito, acción, código HTTP y la respuesta, que se expande. En Envíos muestra las llamadas del envío elegido (el número de remito de la tabla es un botón) o las de la última actualización de estados. En Cargar, las de esa carga. En Historial, las de la operación elegida.
+**Panel de registros:** al final de las pantallas Envíos, Cargar e Historial. Lista cada llamada a Expreso con hora, remito, acción, código HTTP y la respuesta, que se expande. Tiene su propia búsqueda y filtros: remito (completo o solo los dígitos), código de seguimiento, acción (consulta de provincias, creación, consulta de estado) y código HTTP, y se combinan entre sí. Sin nada elegido muestra todas las llamadas. En Envíos, al elegir un envío (el número de remito de la tabla es un botón) muestra solo las suyas, y al actualizar a mano, las de esa actualización. En Cargar, las de esa carga. En Historial, las de la operación elegida. **Ver todas las llamadas** vuelve al registro completo.
 
 Un envío está **atrasado** si sigue en Creado o En tránsito y su fecha estimada ya pasó (el día de la fecha no cuenta). Con el export de ejemplo casi todos lo están, porque las fechas que devuelve la API de prueba son de octubre de 2026.
 
@@ -54,7 +54,7 @@ Abrir `http://localhost:5173`. No hace falta ningún `.env`. Un solo comando lev
 - **Si ya levantaste una versión anterior**, usa `--build` para reconstruir la imagen del monitor. Sin eso, Compose reutiliza la que ya existe.
 - **Para apagar:** `docker compose down`.
 
-**Primera vez:** la app arranca vacía. Ve a **Cargar**, sube `logisur-bridge/data/inbox/remitos_2026-09-30.json` y pulsa **Enviar a Expreso**. Después mira **Envíos** y pulsa **Actualizar estados**, y revisa **Historial**.
+**Primera vez:** la app arranca vacía. Ve a **Cargar**, sube `logisur-bridge/data/inbox/remitos_2026-09-30.json` y pulsa **Enviar a Expreso**. Después mira **Envíos** (los estados se consultan solos al abrirla) y revisa **Historial**.
 
 ### Sin Docker, para desarrollar
 Con el bridge y Expreso ya levantados (ver el README del bridge) y Node 22.12 o superior:
@@ -79,7 +79,7 @@ Lo que cambia con el despliegue está en `src/config.ts`; los textos, en `src/la
 | Dónde | Qué | Por defecto |
 | --- | --- | --- |
 | `VITE_BACKEND_URL` | URL del bridge. Se fija **al construir** (argumento de build en Docker, variable de entorno con `npm`) | `http://localhost:8000` |
-| `config.ts` | Zona horaria de las fechas, tamaño de página, cada cuánto se comprueba la conexión, transportista del formulario, prefijo y dígitos del número de remito, provincias que acepta Expreso | `America/Argentina/Buenos_Aires`, 50, 15 s, `Expreso Andino`, `R-` y 8, las 24 de `GET /v1/provinces` |
+| `config.ts` | Zona horaria de las fechas, tamaño de página, cada cuánto se comprueba la conexión, cada cuánto se actualizan los estados y cada cuánto se mira, transportista del formulario, prefijo y dígitos del número de remito, provincias que acepta Expreso, códigos HTTP del filtro de registros | `America/Argentina/Buenos_Aires`, 50, 15 s, 5 min y 1 min, `Expreso Andino`, `R-` y 8, las 24 de `GET /v1/provinces`, los que responde Expreso |
 
 ## Cómo está armado
 
@@ -109,7 +109,8 @@ El stack es React, Vite, TypeScript, Tailwind, react-router y Vitest con Testing
 
 - **Sin autenticación:** la app y el bridge son abiertos. Para una prueba local alcanza; en producción es lo primero que haría falta.
 - **CORS con una lista de orígenes:** el bridge solo acepta los orígenes de `CORS_ORIGINS` (por defecto `http://localhost:5173`).
-- **Actualización a mano:** los estados se actualizan con el botón. No hay refresco periódico ni avisos de Expreso.
+- **La actualización periódica la hace el navegador:** solo ocurre mientras alguien tiene abierta la pantalla Envíos. Varias pestañas no se pisan, porque cada una mira antes cuándo fue la última, pero si nadie mira no se actualiza. Para encontrar la última se lee la primera página de `GET /operations` (50 operaciones): con más de 50 cargas seguidas sin una actualización, se haría una de más.
+- **La búsqueda en los registros es exacta:** `GET /log` compara el remito y el seguimiento completos, sin coincidencias parciales.
 - **Los remitos que no se crearon** (inválidos, rechazados o sin respuesta de Expreso) se ven en el resultado de la carga y, los que llegaron a Expreso, en el historial. No hay una lista aparte de pendientes.
 - **Sin corregir y reenviar desde la pantalla:** el motivo se ve, pero hay que volver a cargar el remito (a mano o en el archivo).
 - **Sin autocompletado de direcciones:** ciudad, dirección y código postal se escriben a mano; solo la provincia se elige de una lista.
@@ -117,9 +118,10 @@ El stack es React, Vite, TypeScript, Tailwind, react-router y Vitest con Testing
 
 ## Cómo seguiría si fuera un producto
 
-1. Alertas por correo o chat cuando un envío entra en Con problema o se vence su fecha estimada.
-2. Autocompletado de direcciones en el formulario con un servicio de ubicaciones (por ejemplo Google Places, o la API Georef de Argentina), que complete ciudad, provincia y código postal a partir de la dirección. Necesita una clave, una dependencia nueva y mapear los nombres a los que acepta Expreso.
-3. Corregir y reenviar un remito desde el resultado de la carga.
-3. Historia de estados de cada envío, y filtros por cliente o por fecha.
-4. Usuarios y permisos (quién puede cargar y quién solo mirar).
-5. Volver a mostrar los remitos que no se pudieron crear como lista aparte (el bridge ya los da en `GET /unsent`), si operaciones lo necesita.
+1. Que la actualización periódica de estados la haga el bridge (una tarea programada en el servidor), así ocurre aunque nadie tenga el monitor abierto y una sola vez por intervalo.
+2. Alertas por correo o chat cuando un envío entra en Con problema o se vence su fecha estimada.
+3. Autocompletado de direcciones en el formulario con un servicio de ubicaciones (por ejemplo Google Places, o la API Georef de Argentina), que complete ciudad, provincia y código postal a partir de la dirección. Necesita una clave, una dependencia nueva y mapear los nombres a los que acepta Expreso.
+4. Corregir y reenviar un remito desde el resultado de la carga.
+5. Historia de estados de cada envío, y filtros por cliente o por fecha.
+6. Usuarios y permisos (quién puede cargar y quién solo mirar).
+7. Volver a mostrar los remitos que no se pudieron crear como lista aparte (el bridge ya los da en `GET /unsent`), si operaciones lo necesita.

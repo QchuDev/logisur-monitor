@@ -24,8 +24,10 @@ const lastShipmentUrl = () => shipmentUrls().at(-1)!;
 
 beforeEach(() => {
   shipmentsReply = () => Response.json({ items: [shipment], total: 120 });
-  fetchMock = vi.fn(async (url: string) => {
+  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return Response.json({ batch_id: "auto", checked: 0, failed: 0 });
     if (url.includes("/shipments/summary")) return Response.json(summary);
+    if (url.includes("/log") || url.includes("/operations")) return Response.json({ items: [], total: 0 });
     return shipmentsReply();
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -128,7 +130,7 @@ it("shows the calls of the chosen shipment at the end of the page", async () => 
     return shipmentsReply();
   });
   render(<Envios />);
-  expect(await screen.findByText(labels.log.none)).toBeTruthy();
+  expect(await screen.findByText(labels.log.heading)).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "R-00000001" }));
   expect(await screen.findByText(labels.log.forNote("R-00000001"))).toBeTruthy();
   await vi.waitFor(() => expect(fetchMock.mock.calls.map(([u]) => String(u)).some((u) => /\/log\?note_number=R-00000001&limit=50/.test(u))).toBe(true));

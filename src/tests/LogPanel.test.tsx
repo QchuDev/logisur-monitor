@@ -22,10 +22,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("asks nothing until a filter is chosen", () => {
-  render(<LogPanel title="Registros" filter={null} />);
-  expect(screen.getByText(labels.log.none)).toBeTruthy();
-  expect(fetchMock).not.toHaveBeenCalled();
+it("without a fixed filter asks for every call", async () => {
+  render(<LogPanel title="Registros" />);
+  await screen.findAllByText(labels.log.actions.status);
+  expect(lastUrl()).toMatch(/\/log\?limit=50&offset=0$/);
 });
 
 it("asks /log with the filter and asks again when the filter changes", async () => {
@@ -42,7 +42,7 @@ it("shows time, note, action, HTTP code and the response of each call", async ()
   render(<LogPanel title="T" filter={{ batch_id: "b" }} />);
   await screen.findAllByText(labels.log.actions.status);
   expect(screen.getAllByText("28/11/2026, 09:00")).toHaveLength(2);
-  expect(screen.getByText("200")).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "200" })).toBeTruthy();
   expect(screen.getByText(labels.log.noResponse)).toBeTruthy();
   expect(screen.getByText(/"status": "IN_TRANSIT"/)).toBeTruthy(); // inside <details>
   expect(screen.getByText("connection_error")).toBeTruthy(); // no response: shows the error
