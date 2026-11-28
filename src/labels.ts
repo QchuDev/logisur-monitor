@@ -4,7 +4,7 @@
 import type { FieldError, Outcome, Status } from "./api/types";
 
 export const labels = {
-  app: "LogiSur",
+  app: "Remitos Monitor - Logisur",
   none: "—",
   nav: {
     shipments: "Envíos",
