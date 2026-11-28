@@ -1,7 +1,7 @@
 // Every text the user reads, in Spanish. Components import from here and have no literals.
 // Labels of the upload and history screens are added with them.
 
-import type { FieldError, Status } from "./api/types";
+import type { FieldError, Outcome, Status } from "./api/types";
 
 export const labels = {
   app: "LogiSur",
@@ -17,7 +17,6 @@ export const labels = {
     offline: (url: string) => `Sin conexión con el bridge (${url})`,
   },
   empty: {
-    upload: "Acá se cargan los remitos.",
     history: "Todavía no hay operaciones.",
   },
   status: {
@@ -78,6 +77,66 @@ export const labels = {
       reason: "Motivo",
     },
   },
+  upload: {
+    title: "Cargar remitos",
+    file: {
+      title: "Subir el export",
+      input: "Archivo JSON del export de LogiSur",
+      notJson: "El archivo no es un JSON válido.",
+      notList: "El archivo tiene que ser una lista de remitos.",
+      ready: (count: number) => `${count} remitos en el archivo.`,
+      send: "Enviar a Expreso",
+    },
+    form: {
+      title: "Cargar un remito",
+      fields: {
+        note_number: "Número de remito",
+        note_date: "Fecha del remito",
+        customer: "Cliente",
+        name: "Destinatario",
+        street: "Dirección",
+        city: "Ciudad",
+        province: "Provincia",
+        zip_code: "Código postal",
+        phone: "Teléfono (opcional)",
+        packages: "Bultos",
+        weight_kg: "Peso (kg)",
+        volume_m3: "Volumen (m³)",
+        declared_value: "Valor declarado",
+        service: "Servicio",
+      },
+      services: { NORMAL: "Normal", URGENTE: "Urgente" },
+      send: "Enviar remito",
+    },
+    sending: "Enviando…",
+    result: {
+      title: "Resultado de la carga",
+      counts: {
+        received: "Recibidos",
+        sent: "Creados en Expreso",
+        already_existed: "Ya estaban en Expreso",
+        invalid: "Con datos incompletos",
+        rejected: "Rechazados por Expreso",
+        failed: "No se pudieron enviar",
+        duplicates: "Repetidos",
+        ignored: "De otro transportista",
+      },
+      columns: { note_number: "Remito", outcome: "Resultado", detail: "Detalle" },
+      outcomes: {
+        ignored: "Otro transportista",
+        invalid: "Datos incompletos",
+        duplicate: "Repetido",
+        sent: "Creado en Expreso",
+        already_existed: "Ya estaba en Expreso",
+        rejected: "Rechazado por Expreso",
+        failed: "No se pudo enviar",
+      } satisfies Record<Outcome, string>,
+      noNumber: (position: number) => `Sin número (n.º ${position} de la lista)`,
+      tracking: (id: string) => `Seguimiento ${id}`,
+      retry: "Se puede volver a cargar.",
+      log: "Llamadas a Expreso de esta carga",
+    },
+  },
   log: {
     heading: "Registros",
     none: "Elige un envío o actualiza los estados para ver las llamadas a Expreso.",
@@ -102,6 +161,7 @@ const fields: Record<string, string> = {
   "recipient.city": "la ciudad",
   "recipient.province": "la provincia",
   "recipient.name": "el destinatario",
+  recipient: "el destinatario",
   packages: "la cantidad de bultos",
   weight_kg: "el peso",
   volume_m3: "el volumen",
@@ -119,20 +179,28 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 // known here shows the bridge's own message, so nothing is lost.
 export function describeError({ field, code, message }: FieldError): string {
   const what = fields[field] ?? field;
-  switch (code) {
-    case "unknown_province":
-      return "Expreso no reconoce la provincia";
-    case "rejected_by_expreso":
-      return `Expreso rechazó ${what}: ${message}`;
-    default:
-      return `${capitalize(what)}: ${message}`;
-  }
+  const limit = message.match(/(\d+(?:\.\d+)?)\s*$/)?.[1]; // "...greater than or equal to 1"
+  if (code === "not_an_object") return "El remito no es un objeto JSON";
+  if (code === "unknown_province") return "Expreso no reconoce la provincia";
+  if (code === "rejected_by_expreso") return `Expreso rechazó ${what}: ${message}`;
+  if (code === "missing" || code === "string_too_short") return `Falta ${what}`;
+  if (code === "greater_than_equal" && limit) return `${capitalize(what)} debe ser al menos ${limit}`;
+  if (code === "greater_than" && limit) return `${capitalize(what)} debe ser mayor a ${limit}`;
+  if (code === "string_pattern_mismatch") return `${capitalize(what)} no tiene el formato esperado`;
+  if (code === "enum") return `${capitalize(what)} no es una opción válida`;
+  if (code.startsWith("date")) return `${capitalize(what)} no es una fecha válida`;
+  if (code.startsWith("int_")) return `${capitalize(what)} debe ser un número entero`;
+  if (code.startsWith("decimal_")) return `${capitalize(what)} debe ser un número`;
+  return `${capitalize(what)}: ${message}`;
 }
 
-// Why Expreso could not be reached, as the bridge names it.
+// Why Expreso could not be reached, as the bridge names it (it can come inside a longer text,
+// like "provinces_unavailable: connection_error").
 const reasons: Record<string, string> = {
   connection_error: "Expreso no respondió",
   service_unavailable: "Expreso no estaba disponible",
+  provinces_unavailable: "No se pudo leer la lista de provincias de Expreso",
 };
 
-export const describeReason = (reason: string) => reasons[reason] ?? reason;
+export const describeReason = (reason: string) =>
+  Object.entries(reasons).find(([key]) => reason.includes(key))?.[1] ?? reason;

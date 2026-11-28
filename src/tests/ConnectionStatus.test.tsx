@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { labels } from "../labels";
-import { ConnectionStatus } from "./ConnectionStatus";
+import { ConnectionStatus } from "../components/ConnectionStatus";
 
 afterEach(() => {
   cleanup();

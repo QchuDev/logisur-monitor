@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Shipment } from "../api/types";
 import { labels } from "../labels";
-import { Envios } from "./Envios";
+import { Envios } from "../pages/Envios";
 
 const summary = {
   total: 120,

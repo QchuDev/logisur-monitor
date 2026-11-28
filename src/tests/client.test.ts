@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, buildQuery, getShipments, submitShipments } from "./client";
+import { ApiError, buildQuery, getShipments, submitShipments } from "../api/client";
 
 const reply = (status: number, body: unknown) =>
   vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));

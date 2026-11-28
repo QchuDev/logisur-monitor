@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LogEntry } from "../api/types";
 import { labels } from "../labels";
-import { LogPanel } from "./LogPanel";
+import { LogPanel } from "../components/LogPanel";
 
 const call = (id: number, extra: Partial<LogEntry> = {}) =>
   ({ id, batch_id: "b", operation: "refresh", created_at: "2026-11-28T12:00:00Z", note_number: "R-00000001",
