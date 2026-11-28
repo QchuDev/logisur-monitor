@@ -16,8 +16,15 @@ export const labels = {
     online: "Conectado al bridge",
     offline: (url: string) => `Sin conexión con el bridge (${url})`,
   },
-  empty: {
-    history: "Todavía no hay operaciones.",
+  history: {
+    title: "Historial",
+    empty: "Todavía no hay operaciones.",
+    columns: { started_at: "Hora", operation: "Operación", calls: "Llamadas", notes: "Remitos", http: "Respuestas HTTP" },
+    operations: { submit: "Carga de remitos", refresh: "Actualización de estados" } as Record<string, string>,
+    noResponse: "Sin respuesta",
+    pick: "Elige una operación para ver sus llamadas a Expreso.",
+    logTitle: (when: string) => `Llamadas a Expreso de la operación del ${when}`,
+    filters: { note: "Remito", noteHint: "Número exacto", http: "Código HTTP", all: "Todos" },
   },
   status: {
     CREATED: "Creado",
