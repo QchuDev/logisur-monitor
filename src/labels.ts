@@ -78,6 +78,21 @@ export const labels = {
       reason: "Motivo",
     },
   },
+  log: {
+    heading: "Registros",
+    none: "Elige un envío o actualiza los estados para ver las llamadas a Expreso.",
+    empty: "No hay llamadas registradas con este filtro.",
+    forNote: (note: string) => `Llamadas a Expreso del remito ${note}`,
+    forRefresh: "Llamadas a Expreso de la última actualización de estados",
+    columns: { created_at: "Hora", note_number: "Remito", action: "Acción", http_status: "HTTP", response: "Respuesta" },
+    actions: {
+      provinces: "Consulta de provincias",
+      create: "Creación del envío",
+      status: "Consulta de estado",
+    } as Record<string, string>,
+    noResponse: "Sin respuesta",
+    show: "Ver",
+  },
 };
 
 // A field of a note, as it reads in a sentence.

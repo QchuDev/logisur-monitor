@@ -4,6 +4,8 @@ import type { ApiError } from "../api/client";
 import type { Status } from "../api/types";
 import { useApi } from "../api/useApi";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { LogPanel } from "../components/LogPanel";
+import type { LogFilter } from "../components/LogPanel";
 import { Pager } from "../components/Pager";
 import { ShipmentsTable } from "../components/ShipmentsTable";
 import { UnsentTable } from "../components/UnsentTable";
@@ -45,6 +47,7 @@ export function Envios() {
   const [search, setSearch] = useState("");
   const [showUnsent, setShowUnsent] = useState(false);
   const [version, setVersion] = useState(0); // bumped to read everything again
+  const [log, setLog] = useState<LogFilter | null>(null); // a shipment's calls, or the last refresh's
   const [refresh, setRefresh] = useState<{ running: boolean; message?: string; error?: ApiError }>({
     running: false,
   });
@@ -84,6 +87,7 @@ export function Envios() {
     try {
       const result = await refreshShipments();
       setRefresh({ running: false, message: labels.shipments.refreshed(result.checked, result.failed) });
+      setLog({ batch_id: result.batch_id });
     } catch (error) {
       setRefresh({ running: false, error: error as ApiError });
     }
@@ -197,7 +201,13 @@ export function Envios() {
           )}
           {shipments.data && total > 0 && (
             <div aria-busy={shipments.loading}>
-              <ShipmentsTable items={shipments.data.items} sort={filters.sort} onSort={onSort} />
+              <ShipmentsTable
+                items={shipments.data.items}
+                sort={filters.sort}
+                onSort={onSort}
+                selected={log?.note_number ?? null}
+                onSelect={(note_number) => setLog({ note_number })}
+              />
               <Pager
                 offset={filters.offset}
                 limit={PAGE_SIZE}
@@ -208,6 +218,17 @@ export function Envios() {
           )}
         </>
       )}
+
+      <LogPanel
+        title={
+          log?.note_number
+            ? labels.log.forNote(log.note_number)
+            : log?.batch_id
+              ? labels.log.forRefresh
+              : labels.log.heading
+        }
+        filter={log}
+      />
     </section>
   );
 }

@@ -11,9 +11,11 @@ interface Props {
   items: Shipment[];
   sort: string; // "-estimated_delivery": descending when it starts with "-"
   onSort: (column: string) => void;
+  selected: string | null; // note number whose log is shown
+  onSelect: (noteNumber: string) => void;
 }
 
-export function ShipmentsTable({ items, sort, onSort }: Props) {
+export function ShipmentsTable({ items, sort, onSort, selected, onSelect }: Props) {
   const sortedBy = sort.replace(/^-/, "");
   const direction = sort.startsWith("-") ? "descending" : "ascending";
   return (
@@ -37,8 +39,19 @@ export function ShipmentsTable({ items, sort, onSort }: Props) {
         </thead>
         <tbody>
           {items.map((s) => (
-            <tr key={s.tracking_id} className="border-t border-slate-100">
-              <td className="px-3 py-2 font-mono">{s.note_number}</td>
+            <tr
+              key={s.tracking_id}
+              className={`border-t border-slate-100 ${s.note_number === selected ? "bg-slate-100" : ""}`}
+            >
+              <td className="px-3 py-2">
+                <button
+                  className="font-mono underline decoration-dotted hover:decoration-solid"
+                  aria-pressed={s.note_number === selected}
+                  onClick={() => onSelect(s.note_number)}
+                >
+                  {s.note_number}
+                </button>
+              </td>
               <td className="px-3 py-2">{s.recipient_name}</td>
               <td className="px-3 py-2">{s.city}</td>
               <td className="px-3 py-2">{s.province}</td>

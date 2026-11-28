@@ -110,6 +110,7 @@ it("refreshes the statuses and reads everything again", async () => {
     if (init?.method === "POST") return Response.json({ batch_id: "b", checked: 9, failed: 1 });
     if (url.includes("/shipments/summary")) return Response.json(summary);
     if (url.includes("/unsent")) return Response.json({ items: [], total: 0 });
+    if (url.includes("/log")) return Response.json({ items: [], total: 0 });
     return shipmentsReply();
   });
   render(<Envios />);
@@ -118,6 +119,23 @@ it("refreshes the statuses and reads everything again", async () => {
   fireEvent.click(screen.getByRole("button", { name: labels.shipments.refresh }));
   expect(await screen.findByText(labels.shipments.refreshed(9, 1))).toBeTruthy();
   await vi.waitFor(() => expect(shipmentUrls().length).toBeGreaterThan(before));
+  // the panel shows the calls of that refresh
+  expect(await screen.findByText(labels.log.forRefresh)).toBeTruthy();
+  await vi.waitFor(() => expect(String(fetchMock.mock.calls.map(([u]) => u).filter((u) => /\/log\?/.test(u)).at(-1))).toMatch(/\/log\?batch_id=b&/));
+});
+
+it("shows the calls of the chosen shipment at the end of the page", async () => {
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.includes("/shipments/summary")) return Response.json(summary);
+    if (url.includes("/unsent")) return Response.json({ items: [], total: 0 });
+    if (url.includes("/log")) return Response.json({ items: [], total: 0 });
+    return shipmentsReply();
+  });
+  render(<Envios />);
+  expect(await screen.findByText(labels.log.none)).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "R-00000001" }));
+  expect(await screen.findByText(labels.log.forNote("R-00000001"))).toBeTruthy();
+  await vi.waitFor(() => expect(fetchMock.mock.calls.map(([u]) => String(u)).some((u) => /\/log\?note_number=R-00000001&limit=50/.test(u))).toBe(true));
 });
 
 it("lists the unsent notes with the reason in Spanish", async () => {
