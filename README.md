@@ -9,13 +9,14 @@ Entregables: [resumen de una corrida](docs/resumen-de-corrida.md) · [capturas](
 
 ## Cómo correr todo
 
-Clonar los dos repositorios en la misma carpeta y, desde `logisur-monitor`:
-
 ```
+git clone https://github.com/QchuDev/logisur-bridge.git
+git clone https://github.com/QchuDev/logisur-monitor.git
+cd logisur-monitor
 docker compose up --build
 ```
 
-Abrir `http://localhost:5173`. Levanta la API de prueba de Expreso (puerto 9000), el bridge (8000) y el monitor (5173), sin `.env`. Requiere Docker con Compose 2.20 o superior. Para probarlo, ir a **Cargar** y subir `logisur-bridge/data/inbox/remitos_2026-09-30.json`.
+Abrir `http://localhost:5173`.
 
 ## Supuestos
 
