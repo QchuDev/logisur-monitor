@@ -1,16 +1,17 @@
-# The monitor and everything it needs: the backend and the Expreso Andino test API.
-#   docker compose up --build      ->  http://localhost:8501
-# Needs logisur-bridge cloned next to this repository (../logisur-bridge).
+# The monitor and everything it needs: the bridge and the Expreso Andino test API.
+#   docker compose up --build      ->  http://localhost:5173
+# Needs logisur-bridge cloned next to this repository (../logisur-bridge), on the branch
+# refactor/bridge-layers until it is merged to main.
+# The port is 5173 because that is the origin the bridge allows by default (CORS), and an
+# `include` cannot change the variables of the services it includes.
 include:
   - ../logisur-bridge/docker-compose.yml
 
 services:
   monitor:
-    build: .
-    environment:
-      BACKEND_URL: http://backend:8000
+    build:
+      context: .
+      args:
+        VITE_BACKEND_URL: ${VITE_BACKEND_URL:-http://localhost:8000}
     ports:
-      - "${MONITOR_PORT:-8501}:8501"
-    depends_on:
-      backend:
-        condition: service_healthy
+      - "5173:80"
